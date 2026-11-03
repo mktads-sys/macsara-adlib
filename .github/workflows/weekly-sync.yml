@@ -1,0 +1,38 @@
+name: Weekly ad sync
+
+on:
+  schedule:
+    # Every Monday 01:00 Vietnam time (= Sunday 18:00 UTC)
+    - cron: "0 18 * * 0"
+  workflow_dispatch:        # "Run workflow" button for manual runs
+    inputs:
+      mode:
+        description: "active = weekly scan, all = first run (also pulls stopped ads)"
+        default: "active"
+        type: choice
+        options: [active, all]
+      only_page_ids:
+        description: "Optional: comma list of page IDs to test with"
+        required: false
+        default: ""
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Run sync
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          MODE: ${{ github.event.inputs.mode || 'active' }}
+          ONLY_PAGE_IDS: ${{ github.event.inputs.only_page_ids || '' }}
+          COUNTRY: US
+          MAX_ADS_PER_BRAND: "300"
+        run: python sync_ads.py
