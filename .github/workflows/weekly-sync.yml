@@ -7,7 +7,7 @@ on:
   workflow_dispatch:        # "Run workflow" button for manual runs
     inputs:
       mode:
-        description: "active = weekly scan, all = first run (also pulls stopped ads)"
+        description: "active = weekly scan, all = also pull stopped ads (history)"
         default: "active"
         type: choice
         options: [active, all]
@@ -15,24 +15,52 @@ on:
         description: "Optional: comma list of page IDs to test with"
         required: false
         default: ""
+      video_policy:
+        description: "strong = videos only for creatives running 14d+ or 3+ variants (saves storage)"
+        default: "strong"
+        type: choice
+        options: [strong, all, none]
+      decode:
+        description: "Run AI decode after the sync (needs ANTHROPIC_API_KEY secret)"
+        default: true
+        type: boolean
+
+concurrency:
+  group: adlib-sync
+  cancel-in-progress: false
 
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
+    env:
+      APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
+          cache: pip
       - run: pip install -r requirements.txt
-      - name: Run sync
+
+      - name: Sync ads (Apify -> Supabase)
         env:
-          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           MODE: ${{ github.event.inputs.mode || 'active' }}
           ONLY_PAGE_IDS: ${{ github.event.inputs.only_page_ids || '' }}
+          VIDEO_POLICY: ${{ github.event.inputs.video_policy || 'strong' }}
           COUNTRY: US
           MAX_ADS_PER_BRAND: "300"
         run: python sync_ads.py
+
+      - name: AI decode new creatives (Claude Batch API)
+        if: ${{ env.ANTHROPIC_API_KEY != '' && github.event.inputs.decode != 'false' }}
+        continue-on-error: true       # a decode problem never marks the sync as failed
+        env:
+          DECODE_MODEL: claude-haiku-5-5
+          DECODE_SCOPE: active
+          DECODE_LIMIT: "400"
+          DECODE_MAX_WAIT_MIN: "40"
+        run: python decode_ads.py

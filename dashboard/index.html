@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Macsara Ad Library</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: brand strip, sticky filter rail, tabs (creatives | winning formulas), KPI line, dense creative grid; detail in a side sheet. */
+:root{
+  --bg:#f2f2f4; --surface:#ffffff; --surface-2:#e9e8ee; --line:#d9d7e0;
+  --fg:#1b1a22; --muted:#6a6777; --accent:#8a2d5b; --accent-soft:#f3e3ec; --on-accent:#ffffff;
+  --win:#1f7a4d; --win-soft:#dff2e8; --new:#1d5fb8; --new-soft:#e1ebfa; --test:#a3620a; --test-soft:#fbeed9;
+  --stop:#8c8a96; --stop-soft:#ebeaef; --err:#b3261e;
+  --shadow:0 1px 2px rgba(27,26,34,.06),0 6px 20px rgba(27,26,34,.06);
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121117; --surface:#1b1a22; --surface-2:#24232d; --line:#33313e;
+  --fg:#ecebf2; --muted:#9a97a8; --accent:#e07aab; --accent-soft:#3a2130; --on-accent:#1b1a22;
+  --win:#57c98f; --win-soft:#17322a; --new:#7aaef5; --new-soft:#1a2740; --test:#f0b45c; --test-soft:#3a2c14;
+  --stop:#8c8a96; --stop-soft:#2a2933; --err:#f2a49c;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121117; --surface:#1b1a22; --surface-2:#24232d; --line:#33313e;
+  --fg:#ecebf2; --muted:#9a97a8; --accent:#e07aab; --accent-soft:#3a2130; --on-accent:#1b1a22;
+  --win:#57c98f; --win-soft:#17322a; --new:#7aaef5; --new-soft:#1a2740; --test:#f0b45c; --test-soft:#3a2c14;
+  --stop:#8c8a96; --stop-soft:#2a2933; --err:#f2a49c;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+
+header.top{padding-block:20px 8px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brandmark{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.brandmark h1{font:700 26px/1.1 var(--f-display);letter-spacing:-.02em;margin:0;text-wrap:balance}
+.brandmark .sub{color:var(--muted);font-size:13px}
+.icon-btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.icon-btn:hover{border-color:var(--accent)}
+
+.brands{display:flex;gap:8px;overflow-x:auto;padding-block:8px 4px;scrollbar-width:thin}
+.bchip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;cursor:pointer;display:flex;gap:8px;align-items:center;font-size:13px;white-space:nowrap}
+.bchip .c{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.bchip .n,.bchip .t{font-family:var(--f-mono);font-size:11px;border-radius:999px;padding:1px 6px}
+.bchip .n{background:var(--new-soft);color:var(--new)} .bchip .t{background:var(--test-soft);color:var(--test)}
+.bchip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.bchip[aria-pressed="true"] .c{color:var(--on-accent);opacity:.8}
+
+.filters{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:10px;border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.frow input[type=search]{flex:1 1 220px;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px}
+.frow select{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;cursor:pointer;max-width:100%}
+.toggle{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px}
+.toggle[aria-pressed="true"].t-win{background:var(--win-soft);border-color:var(--win);color:var(--win)}
+.toggle[aria-pressed="true"].t-test{background:var(--test-soft);border-color:var(--test);color:var(--test)}
+.toggle[aria-pressed="true"].t-new{background:var(--new-soft);border-color:var(--new);color:var(--new)}
+.formula-chip{display:inline-flex;gap:8px;align-items:center;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:6px 6px 6px 12px;font-size:13px}
+.formula-chip button{border:0;background:transparent;cursor:pointer;color:inherit;padding:0 6px;font-size:15px}
+
+.tabs{display:flex;gap:4px;padding-block:14px 0;border-bottom:1px solid var(--line)}
+.tab{border:0;background:transparent;padding:8px 14px;cursor:pointer;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+
+.kpis{display:flex;gap:24px;flex-wrap:wrap;padding-block:14px 6px;align-items:baseline}
+.kpi{display:flex;gap:8px;align-items:baseline}
+.kpi b{font:600 22px/1 var(--f-mono);font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+.kpi.win b{color:var(--win)} .kpi.new b{color:var(--new)} .kpi.test b{color:var(--test)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;padding-block:12px 24px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;transition:transform .15s,box-shadow .15s;min-width:0}
+.card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.thumb{position:relative;aspect-ratio:1/1;background:var(--surface-2);overflow:hidden;max-width:100%}
+.thumb img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
+.thumb .noimg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;padding:16px;text-align:center}
+.badges{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+.pill{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:3px 8px;background:var(--surface);color:var(--fg)}
+.pill.win{background:var(--win);color:#fff} .pill.new{background:var(--new);color:#fff} .pill.test{background:var(--test);color:#fff} .pill.stop{background:var(--stop-soft);color:var(--stop)}
+.mt{position:absolute;bottom:8px;right:8px;z-index:2;font:500 11px var(--f-mono);background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:3px 7px}
+.score{position:absolute;bottom:8px;left:8px;z-index:2;font:600 12px var(--f-mono);background:var(--surface);color:var(--fg);border-radius:6px;padding:3px 7px}
+.cbody{padding:12px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+.cbrand{font-weight:600;font-size:14px;display:flex;justify-content:space-between;gap:8px}
+.cbrand .d{font-family:var(--f-mono);font-weight:400;color:var(--muted);font-size:12px;white-space:nowrap}
+.ccopy{color:var(--fg);font-size:13px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:0}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--muted);background:var(--bg)}
+.tag.a{color:var(--accent);border-color:var(--accent-soft);background:var(--accent-soft)}
+.cmeta{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:auto;flex-wrap:wrap}
+.cmeta .num{color:var(--fg)}
+
+.more{display:flex;justify-content:center;padding-block:8px 40px}
+.btn{border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);border-radius:8px;padding:10px 18px;cursor:pointer;font-weight:600}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.state{padding:48px 16px;text-align:center;color:var(--muted);grid-column:1/-1}
+.state h2{font:600 20px var(--f-display);color:var(--fg);margin:0 0 8px}
+.skel{background:linear-gradient(90deg,var(--surface-2),var(--surface),var(--surface-2));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* formulas */
+.ftable-wrap{overflow-x:auto;padding-block:12px 40px}
+.ftable{width:100%;border-collapse:collapse;min-width:720px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ftable th,.ftable td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+.ftable th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;background:var(--surface-2)}
+.ftable td.n{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right}
+.ftable th.n{text-align:right}
+.ftable tbody tr{cursor:pointer}
+.ftable tbody tr:hover{background:var(--accent-soft)}
+.ftable .f{font-weight:600}
+.ftable .sub{color:var(--muted);font-size:12px}
+.bar{height:6px;border-radius:3px;background:var(--win);display:inline-block;vertical-align:middle;margin-left:8px}
+.fnote{color:var(--muted);font-size:13px;margin:12px 0 0}
+
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(10,10,15,.45);z-index:20}
+.sheet{position:fixed;top:0;right:0;bottom:0;width:min(580px,100%);background:var(--surface);z-index:21;overflow-y:auto;box-shadow:var(--shadow);
+  padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:max(24px,env(safe-area-inset-bottom,0px));padding-left:20px;padding-right:max(20px,env(safe-area-inset-right,0px))}
+.sheet-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.sheet-h h2{font:700 22px/1.2 var(--f-display);margin:0}
+.media{display:grid;gap:8px}
+.media img,.media video{width:100%;max-width:100%;border-radius:8px;background:var(--surface-2);display:block}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-block:16px}
+.facts div{background:var(--surface);padding:10px}
+.facts dt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.facts dd{margin:2px 0 0;font:500 15px var(--f-mono);font-variant-numeric:tabular-nums}
+.copyfull{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55;background:var(--surface-2);border-radius:8px;padding:12px}
+.ai{border:1px solid var(--accent-soft);border-radius:10px;padding:14px;margin-block:16px;display:grid;gap:10px}
+.ai h3{font:600 15px var(--f-display);margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ai h3 small{font:400 11px var(--f-mono);color:var(--muted)}
+.ai .hook{font:600 17px/1.35 var(--f-display);margin:0;overflow-wrap:anywhere}
+.ai p{margin:0;font-size:14px;overflow-wrap:anywhere}
+.ai .idea{background:var(--accent-soft);border-radius:8px;padding:10px 12px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px;margin-block:12px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;overflow-wrap:anywhere;min-width:0}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.actions a{text-decoration:none}
+
+.modal{position:fixed;inset:0;display:grid;place-items:center;z-index:30;background:rgba(10,10,15,.5);padding:16px}
+.modal form{background:var(--surface);border-radius:12px;padding:24px;width:min(520px,100%);display:grid;gap:14px;box-shadow:var(--shadow)}
+.modal h2{font:700 20px var(--f-display);margin:0}
+.modal label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.modal input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 12px;font-family:var(--f-mono);font-size:13px}
+.modal p{margin:0;font-size:13px;color:var(--muted)}
+.err{color:var(--err);font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.facts{grid-template-columns:repeat(2,1fr)}.kpis{gap:16px}.kv{grid-template-columns:96px 1fr}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brandmark">
+      <h1>Macsara Ad Library</h1>
+      <span class="sub" id="syncInfo">Quảng cáo Meta của đối thủ · US</span>
+    </div>
+    <button class="icon-btn" id="openSettings" type="button" aria-label="Cài đặt kết nối">⚙ Kết nối</button>
+  </header>
+  <nav class="brands" id="brands" aria-label="Lọc theo brand"></nav>
+</div>
+
+<div class="filters">
+  <div class="wrap frow">
+    <input type="search" id="q" placeholder="Tìm trong nội dung ad: 'clip-in', 'sale', 'seamless'…" aria-label="Tìm kiếm">
+    <select id="media" aria-label="Định dạng">
+      <option value="">Mọi định dạng</option>
+      <option value="video">Video</option>
+      <option value="image">Ảnh</option>
+      <option value="carousel">Carousel / DCO</option>
+      <option value="text">Chỉ chữ</option>
+    </select>
+    <select id="status" aria-label="Trạng thái">
+      <option value="">Đang chạy + đã tắt</option>
+      <option value="active" selected>Đang chạy</option>
+      <option value="stopped">Đã tắt</option>
+    </select>
+    <select id="angle" aria-label="Góc tiếp cận (AI)"><option value="">Mọi góc tiếp cận</option></select>
+    <select id="hook" aria-label="Kiểu hook (AI)"><option value="">Mọi kiểu hook</option></select>
+    <button class="toggle t-win" id="fWin" type="button" aria-pressed="false">★ Đang thắng</button>
+    <button class="toggle t-test" id="fTest" type="button" aria-pressed="false">⚑ Đang test</button>
+    <button class="toggle t-new" id="fNew" type="button" aria-pressed="false">Mới 7 ngày</button>
+    <select id="sort" aria-label="Sắp xếp">
+      <option value="win_score.desc,days_running.desc">Điểm thắng cao nhất</option>
+      <option value="days_running.desc">Chạy lâu nhất</option>
+      <option value="variants.desc">Nhiều biến thể nhất</option>
+      <option value="start_date.desc.nullslast">Mới bắt đầu chạy</option>
+    </select>
+    <span class="formula-chip" id="formulaChip" hidden><span id="formulaChipText"></span><button type="button" id="clearFormula" aria-label="Bỏ lọc công thức">✕</button></span>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tabGrid" aria-selected="true" type="button">Kho creative</button>
+    <button class="tab" role="tab" id="tabFormulas" aria-selected="false" type="button">Công thức thắng</button>
+  </div>
+  <section id="viewGrid">
+    <div class="kpis" id="kpis" aria-live="polite"></div>
+    <div class="grid" id="grid"></div>
+    <div class="more"><button class="btn ghost" id="more" type="button" hidden>Xem thêm</button></div>
+  </section>
+  <section id="viewFormulas" hidden>
+    <p class="fnote">Công thức = góc tiếp cận + kiểu hook + cách thể hiện, do AI gắn nhãn cho từng creative. Xếp theo số brand cùng dùng, rồi số creative đang thắng. Bấm một dòng để xem các creative đó. Bộ lọc brand ở trên áp dụng cho cả bảng này.</p>
+    <div class="ftable-wrap" id="formulas"></div>
+  </section>
+</main>
+
+<div id="sheetRoot"></div>
+
+<div class="modal" id="settings" hidden>
+  <form id="settingsForm">
+    <h2>Kết nối Supabase</h2>
+    <p>Chỉ cần nhập 1 lần trên máy này. Dùng <b>Publishable key</b> (bắt đầu bằng <code>sb_publishable_</code>), ở Supabase → Settings → API Keys. Không dùng Secret key.</p>
+    <label for="sUrl">Project URL
+      <input id="sUrl" required placeholder="https://xxxx.supabase.co" autocomplete="off">
+    </label>
+    <label for="sKey">Publishable key
+      <input id="sKey" required placeholder="sb_publishable_..." autocomplete="off">
+    </label>
+    <div class="err" id="sErr" hidden></div>
+    <div class="actions">
+      <button class="btn" type="submit">Lưu và tải dữ liệu</button>
+      <button class="btn ghost" type="button" id="closeSettings">Đóng</button>
+    </div>
+  </form>
+</div>
+
+<script>
+"use strict";
+const DEFAULT_URL = "https://vyzfujlsojyhqlyzxddn.supabase.co";
+const PAGE = 48;
+const BUCKET = "ad-media";
+const COLS = "creative_key,ad_archive_id,page_id,brand_name,page_name,media_type,display_format,body,title,caption,cta_text,link_url,platforms,ad_library_url,ads_in_group,variants,is_active,start_date,end_date,first_seen,days_running,win_score,is_winning,is_testing,is_new_this_week,thumbnail_path,stored_media,ai,ai_decoded_at,ai_angle,ai_hook_type,ai_concept";
+
+const L = {
+  hook_type: {pain_point:"Nỗi đau",transformation_result:"Kết quả biến đổi",question:"Câu hỏi",number_stat:"Con số",social_proof:"Bằng chứng xã hội",offer_price:"Giá / ưu đãi",curiosity:"Tò mò",identity_callout:"Gọi tên khách",problem_solution:"Vấn đề → giải pháp",authority_expert:"Chuyên gia",ugc_reaction:"UGC phản ứng",trend_seasonal:"Trend / mùa vụ",other:"Khác"},
+  angle: {volume_thickness:"Dày, phồng",length:"Dài hơn",natural_blend_undetectable:"Tự nhiên, không lộ",quick_easy_install:"Gắn nhanh, dễ",damage_free_vs_salon:"Không hại tóc",cost_saving_vs_salon:"Rẻ hơn salon",quality_human_hair:"Tóc thật chất lượng",color_match:"Khớp màu",occasion_event:"Dịp / sự kiện",confidence_self_esteem:"Tự tin",thinning_hair_loss:"Tóc mỏng, rụng",styling_versatility:"Tạo kiểu đa dạng",trend_celebrity:"Trend / người nổi tiếng",gift:"Quà tặng",offer_sale:"Sale / ưu đãi",other:"Khác"},
+  concept: {before_after:"Before/After",tutorial_how_to:"Hướng dẫn",ugc_testimonial:"UGC review",influencer_demo:"Influencer demo",product_showcase:"Trưng bày SP",lifestyle:"Lifestyle",comparison:"So sánh",unboxing:"Unboxing",review_screenshot:"Ảnh chụp review",static_offer_banner:"Banner ưu đãi",meme_trend:"Meme / trend",catalog_product:"Catalog",other:"Khác"},
+  awareness: {unaware:"Chưa nhận ra vấn đề",problem_aware:"Biết vấn đề",solution_aware:"Biết giải pháp",product_aware:"Biết sản phẩm",most_aware:"Sẵn sàng mua"},
+  product_type: {clip_in:"Clip-in",tape_in:"Tape-in",halo:"Halo",ponytail:"Ponytail",wig:"Wig",topper:"Topper",weft_sew_in:"Weft / sew-in",k_tip_i_tip:"K-tip / I-tip",bangs:"Mái",multiple:"Nhiều loại",other:"Khác"},
+  offer_type: {none:"Không có",percent_off:"Giảm %",fixed_price:"Giá cố định",bundle:"Combo",free_shipping:"Free ship",gift:"Quà tặng",bogo:"Mua 1 tặng 1",financing:"Trả góp",guarantee:"Bảo hành / đổi trả",other:"Khác"},
+  proof: {before_after:"Before/After",review_count_rating:"Số review / sao",customer_ugc:"UGC khách",expert_stylist:"Stylist",guarantee:"Cam kết",press_celebrity:"Báo chí / sao",sales_volume:"Số lượng bán",none:"Không"}
+};
+const lab = (k, v) => (L[k] && L[k][v]) || v || "–";
+
+const $ = s => document.querySelector(s);
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch {} }
+};
+const cfg = { url: store.get("adlib_url") || DEFAULT_URL, key: store.get("adlib_key") };
+const state = { brands: [], selBrands: new Set(), q: "", media: "", status: "active", angle: "", hook: "", concept: "",
+  win: false, test: false, fresh: false, sort: "win_score.desc,days_running.desc", offset: 0, total: 0, rows: [], reqId: 0, tab: "grid" };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mediaUrl = p => p ? `${cfg.url}/storage/v1/object/public/${BUCKET}/${p.split("/").map(encodeURIComponent).join("/")}` : "";
+const fmtDate = d => d ? new Date(d + (d.length === 10 ? "T00:00:00" : "")).toLocaleDateString("vi-VN", {day:"2-digit", month:"2-digit", year:"numeric"}) : "–";
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const nf = n => (n ?? 0).toLocaleString("vi-VN");
+const cleanSearch = s => s.replace(/[,()*%\\:"]/g, " ").trim();
+
+for (const [id, key] of [["#angle", "angle"], ["#hook", "hook_type"]]) {
+  $(id).insertAdjacentHTML("beforeend", Object.entries(L[key]).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join(""));
+}
+
+function buildFilters(opts = {}) {
+  const p = new URLSearchParams();
+  if (state.selBrands.size) p.set("page_id", `in.(${[...state.selBrands].join(",")})`);
+  if (opts.formulas) return p;
+  if (state.media) p.set("media_type", `eq.${state.media}`);
+  if (!opts.skipStatus) {
+    if (state.status === "active") p.set("is_active", "is.true");
+    if (state.status === "stopped") p.set("is_active", "is.false");
+  }
+  if (state.angle) p.set("ai_angle", `eq.${state.angle}`);
+  if (state.hook) p.set("ai_hook_type", `eq.${state.hook}`);
+  if (state.concept) p.set("ai_concept", `eq.${state.concept}`);
+  if (!opts.skipWin && state.win) p.set("is_winning", "is.true");
+  if (!opts.skipTest && state.test) p.set("is_testing", "is.true");
+  if (!opts.skipNew && state.fresh) p.set("is_new_this_week", "is.true");
+  const q = cleanSearch(state.q);
+  if (q) p.set("or", `(body.ilike."*${q}*",title.ilike."*${q}*",cta_text.ilike."*${q}*")`);
+  return p;
+}
+
+async function api(path, params, { count = false, signal } = {}) {
+  const url = `${cfg.url}/rest/v1/${path}?${params.toString().replace(/\+/g, "%20")}`;
+  const headers = { apikey: cfg.key, Accept: "application/json" };
+  if (count) headers.Prefer = "count=exact";
+  const r = await fetch(url, { headers, signal });
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { const j = await r.json(); msg = j.message || j.hint || msg; } catch {}
+    const e = new Error(msg); e.status = r.status; throw e;
+  }
+  const data = await r.json();
+  let total = null;
+  const cr = r.headers.get("content-range");
+  if (cr && cr.includes("/")) { const t = cr.split("/")[1]; total = t === "*" ? null : Number(t); }
+  return { data, total };
+}
+
+async function countWhere(extra) {
+  const p = buildFilters({ skipStatus: "is_active" in extra, skipWin: "is_winning" in extra, skipTest: "is_testing" in extra, skipNew: "is_new_this_week" in extra });
+  for (const [k, v] of Object.entries(extra)) p.set(k, v);
+  p.set("select", "creative_key"); p.set("limit", "1");
+  const { total } = await api("creatives", p, { count: true });
+  return total ?? 0;
+}
+
+function renderBrands() {
+  const el = $("#brands");
+  el.innerHTML = state.brands.map(b => `
+    <button class="bchip" type="button" data-id="${esc(b.page_id)}" aria-pressed="${state.selBrands.has(b.page_id)}" title="${nf(b.active_ads)} creative đang chạy · ${nf(b.new_ads_7d)} mới 7 ngày · ${nf(b.testing_ads)} đang test">
+      ${esc(b.name)} <span class="c">${nf(b.active_ads)}</span>${b.new_ads_7d ? `<span class="n">+${nf(b.new_ads_7d)}</span>` : ""}${b.testing_ads ? `<span class="t">⚑${nf(b.testing_ads)}</span>` : ""}
+    </button>`).join("");
+}
+
+function renderKpis(k) {
+  $("#kpis").innerHTML = `
+    <div class="kpi"><b>${nf(state.total)}</b><span>creative khớp</span></div>
+    <div class="kpi"><b>${nf(k.active)}</b><span>đang chạy</span></div>
+    <div class="kpi win"><b>${nf(k.win)}</b><span>đang thắng</span></div>
+    <div class="kpi test"><b>${nf(k.test)}</b><span>đang test</span></div>
+    <div class="kpi new"><b>${nf(k.fresh)}</b><span>mới 7 ngày</span></div>`;
+}
+
+function cardHtml(a, i) {
+  const thumb = a.thumbnail_path ? `<img src="${esc(mediaUrl(a.thumbnail_path))}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  const pills = [
+    a.is_winning ? `<span class="pill win">★ Thắng</span>` : "",
+    a.is_testing ? `<span class="pill test">⚑ Test</span>` : "",
+    a.is_new_this_week ? `<span class="pill new">Mới</span>` : "",
+    a.is_active === false ? `<span class="pill stop">Đã tắt</span>` : ""
+  ].join("");
+  const label = { video: "▶ VIDEO", image: "ẢNH", carousel: "CAROUSEL", text: "TEXT" }[a.media_type] || (a.media_type || "").toUpperCase();
+  const copy = (a.ai && a.ai.hook_text) || a.body || a.title || "(không có nội dung chữ)";
+  const tags = a.ai ? `<div class="tags"><span class="tag a">${esc(lab("angle", a.ai_angle))}</span><span class="tag">${esc(lab("hook_type", a.ai_hook_type))}</span></div>` : "";
+  return `
+  <article class="card" tabindex="0" data-i="${i}" aria-label="${esc(a.brand_name || a.page_name)}: ${esc(copy.slice(0, 80))}">
+    <div class="thumb">
+      <div class="noimg">${esc((a.title || a.body || "Không có ảnh").slice(0, 90))}</div>
+      ${thumb}
+      <div class="badges">${pills}</div>
+      <span class="score num" title="Điểm thắng (0–100)">${a.win_score ?? "–"}</span>
+      <span class="mt">${esc(label)}</span>
+    </div>
+    <div class="cbody">
+      <div class="cbrand"><span>${esc(a.brand_name || a.page_name || "–")}</span><span class="d">${fmtDate(a.start_date)}</span></div>
+      <p class="ccopy">${esc(copy)}</p>
+      ${tags}
+      <div class="cmeta">
+        <span><span class="num">${nf(a.days_running)}</span> ngày</span>
+        <span><span class="num">${nf(a.variants)}</span> biến thể</span>
+        ${a.cta_text ? `<span>${esc(a.cta_text)}</span>` : ""}
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderGrid(append) {
+  const grid = $("#grid");
+  if (!state.rows.length) {
+    grid.innerHTML = `<div class="state"><h2>Không có creative nào khớp</h2>Thử bỏ bớt bộ lọc, đổi trạng thái sang “Đang chạy + đã tắt”, hoặc xoá ô tìm kiếm.${(state.angle || state.hook || state.concept) ? "<br>Bộ lọc góc / hook chỉ có kết quả sau khi chạy AI decode." : ""}</div>`;
+  } else if (append) {
+    const start = grid.children.length;
+    grid.insertAdjacentHTML("beforeend", state.rows.slice(start).map((a, j) => cardHtml(a, start + j)).join(""));
+  } else {
+    grid.innerHTML = state.rows.map(cardHtml).join("");
+  }
+  $("#more").hidden = state.rows.length >= state.total;
+}
+
+function renderSkeleton() {
+  $("#grid").innerHTML = Array.from({ length: 8 }, () => `<div class="card"><div class="thumb skel"></div><div class="cbody"><div class="skel" style="height:14px;border-radius:4px"></div><div class="skel" style="height:40px;border-radius:4px"></div></div></div>`).join("");
+}
+
+function errorHtml(e) {
+  const unauthorized = e.status === 401 || e.status === 403 || /key|jwt|permission/i.test(e.message);
+  const missingView = e.status === 404 || /creatives|formulas|does not exist|schema cache/i.test(e.message);
+  const body = unauthorized ? "Kiểm tra Publishable key, và chắc chắn đã chạy <code>supabase/dashboard_access.sql</code> trong Supabase SQL Editor."
+    : missingView ? "Chưa có view mới. Chạy file <code>supabase/schema_v2.sql</code> trong Supabase SQL Editor rồi tải lại trang."
+    : esc(e.message);
+  return `<div class="state"><h2>${unauthorized ? "Chưa đọc được dữ liệu" : "Lỗi tải dữ liệu"}</h2>${body}
+    <div class="actions" style="justify-content:center"><button class="btn" type="button" onclick="openSettings()">Mở kết nối</button></div></div>`;
+}
+function showError(e) { $("#grid").innerHTML = errorHtml(e); $("#kpis").innerHTML = ""; $("#more").hidden = true; }
+
+function aiBlock(a) {
+  const x = a.ai;
+  if (!x) return `<div class="ai"><h3>AI decode</h3><p class="sub" style="color:var(--muted)">Creative này chưa được AI phân tích. Chạy <code>decode_ads.py</code> (hoặc chờ lần sync tuần tới) để có hook, góc tiếp cận, ưu đãi và gợi ý cho Macsara.</p></div>`;
+  const proof = (x.proof || []).filter(p => p !== "none").map(p => lab("proof", p)).join(", ") || "–";
+  return `<div class="ai">
+    <h3>AI decode <small>${esc(x.analysis_basis === "copy" ? "chỉ đọc chữ" : "ảnh + chữ")} · độ tin ${esc(x.confidence || "–")}</small></h3>
+    ${x.hook_text ? `<p class="hook">“${esc(x.hook_text)}”</p>` : ""}
+    <div class="tags">
+      <span class="tag a">${esc(lab("angle", x.angle))}</span><span class="tag">${esc(lab("hook_type", x.hook_type))}</span>
+      <span class="tag">${esc(lab("concept", x.concept))}</span><span class="tag">${esc(lab("product_type", x.product_type))}</span>
+    </div>
+    <dl class="kv" style="margin:0">
+      <dt>Mức nhận biết</dt><dd>${esc(lab("awareness", x.awareness))}</dd>
+      <dt>Khách mục tiêu</dt><dd>${esc(x.target_customer || "–")}</dd>
+      <dt>Nỗi đau</dt><dd>${esc((x.pain_points || []).join(" · ") || "–")}</dd>
+      <dt>Ưu đãi</dt><dd>${esc(lab("offer_type", x.offer_type))}${x.offer_text ? ` · ${esc(x.offer_text)}` : ""}${x.price_mentioned ? ` · ${esc(x.price_mentioned)}` : ""}</dd>
+      <dt>Bằng chứng</dt><dd>${esc(proof)}</dd>
+      <dt>Hình ảnh</dt><dd>${esc(x.visual_notes || "–")}</dd>
+    </dl>
+    ${x.why_it_works ? `<p><b>Vì sao hiệu quả:</b> ${esc(x.why_it_works)}</p>` : ""}
+    ${x.macsara_idea ? `<p class="idea"><b>Ý tưởng cho Macsara:</b> ${esc(x.macsara_idea)}</p>` : ""}
+  </div>`;
+}
+
+function openSheet(a) {
+  const all = a.stored_media || [];
+  const hasVideo = all.some(p => /\.mp4$/i.test(p));
+  const media = all.filter(p => !(hasVideo && /_thumb\./.test(p)));
+  const mediaHtml = media.length ? media.map(p => /\.mp4$/i.test(p)
+      ? `<video controls preload="metadata" playsinline src="${esc(mediaUrl(p))}" ${a.thumbnail_path ? `poster="${esc(mediaUrl(a.thumbnail_path))}"` : ""}></video>`
+      : `<img src="${esc(mediaUrl(p))}" alt="" loading="lazy">`).join("")
+    : `<div class="copyfull">Chưa lưu media cho creative này. Mở trên Ad Library để xem.</div>`;
+  const videoNote = a.media_type === "video" && !hasVideo ? `<p style="color:var(--muted);font-size:13px;margin:8px 0 0">Video chỉ được lưu khi creative chạy từ 14 ngày hoặc có từ 3 biến thể. Xem video gốc trên Ad Library.</p>` : "";
+  const status = a.is_active ? "Đang chạy" : `Đã tắt ${a.end_date ? "· " + fmtDate(a.end_date) : ""}`;
+  $("#sheetRoot").innerHTML = `
+    <div class="scrim" id="scrim"></div>
+    <aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-h">
+        <div><h2 id="sheetTitle">${esc(a.brand_name || a.page_name)}</h2>
+          <div class="badges" style="position:static;margin-top:6px">${a.is_winning ? `<span class="pill win">★ Đang thắng</span>` : ""}${a.is_testing ? `<span class="pill test">⚑ Đang test</span>` : ""}${a.is_new_this_week ? `<span class="pill new">Mới 7 ngày</span>` : ""}<span class="pill ${a.is_active ? "" : "stop"}">${esc(status)}</span></div>
+        </div>
+        <button class="icon-btn" type="button" id="closeSheet" aria-label="Đóng">✕</button>
+      </div>
+      <div class="media">${mediaHtml}</div>${videoNote}
+      <dl class="facts">
+        <div><dt>Điểm</dt><dd>${a.win_score ?? "–"}</dd></div>
+        <div><dt>Ngày chạy</dt><dd>${nf(a.days_running)}</dd></div>
+        <div><dt>Biến thể</dt><dd>${nf(a.variants)}</dd></div>
+        <div><dt>Số ad</dt><dd>${nf(a.ads_in_group)}</dd></div>
+      </dl>
+      ${aiBlock(a)}
+      ${a.title ? `<h3 style="font:600 16px var(--f-display);margin:0 0 8px">${esc(a.title)}</h3>` : ""}
+      <div class="copyfull">${esc(a.body || "(không có nội dung chữ)")}</div>
+      <dl class="kv">
+        <dt>Bắt đầu</dt><dd class="num">${fmtDate(a.start_date)}</dd>
+        <dt>Lần đầu lưu</dt><dd class="num">${fmtDate((a.first_seen || "").slice(0, 10))}</dd>
+        <dt>Định dạng</dt><dd>${esc(a.display_format || a.media_type || "–")}</dd>
+        <dt>CTA</dt><dd>${esc(a.cta_text || "–")}</dd>
+        <dt>Trang đích</dt><dd>${a.link_url ? esc(host(a.link_url)) : "–"}</dd>
+        <dt>Nền tảng</dt><dd>${esc((a.platforms || []).join(", ") || "–")}</dd>
+        <dt>Ad ID</dt><dd class="num">${esc(a.ad_archive_id)}</dd>
+      </dl>
+      <div class="actions">
+        <a class="btn" href="${esc(a.ad_library_url || `https://www.facebook.com/ads/library/?id=${a.ad_archive_id}`)}" target="_blank" rel="noopener">Mở trên Ad Library ↗</a>
+        ${a.link_url ? `<a class="btn ghost" href="${esc(a.link_url)}" target="_blank" rel="noopener">Xem trang đích ↗</a>` : ""}
+        <button class="btn ghost" type="button" id="copyText">Copy nội dung</button>
+      </div>
+    </aside>`;
+  const close = () => { $("#sheetRoot").innerHTML = ""; document.removeEventListener("keydown", onEsc); };
+  const onEsc = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onEsc);
+  $("#scrim").onclick = close; $("#closeSheet").onclick = close; $("#closeSheet").focus();
+  $("#copyText").onclick = async () => {
+    const t = [a.title, a.body].filter(Boolean).join("\n\n");
+    try { await navigator.clipboard.writeText(t); $("#copyText").textContent = "Đã copy"; }
+    catch { const r = document.createRange(); r.selectNodeContents(document.querySelector(".copyfull")); getSelection().removeAllRanges(); getSelection().addRange(r); $("#copyText").textContent = "Đã chọn chữ, bấm Ctrl+C"; }
+  };
+}
+
+let ctrl = null;
+async function load(append = false) {
+  if (!cfg.key) { openSettings(); return; }
+  if (state.tab === "formulas") return loadFormulas();
+  const my = ++state.reqId;
+  if (!append) { state.offset = 0; state.rows = []; renderSkeleton(); if (ctrl) ctrl.abort(); }
+  ctrl = new AbortController();
+  $("#more").disabled = true;
+  try {
+    const p = buildFilters();
+    p.set("select", COLS); p.set("order", state.sort); p.set("limit", PAGE); p.set("offset", state.offset);
+    const [{ data, total }, kActive, kWin, kTest, kFresh] = await Promise.all([
+      api("creatives", p, { count: true, signal: ctrl.signal }),
+      append ? null : countWhere({ is_active: "is.true" }),
+      append ? null : countWhere({ is_winning: "is.true" }),
+      append ? null : countWhere({ is_testing: "is.true" }),
+      append ? null : countWhere({ is_new_this_week: "is.true" })
+    ]);
+    if (my !== state.reqId) return;
+    state.total = total ?? data.length;
+    state.rows = state.rows.concat(data);
+    state.offset += data.length;
+    if (!append) renderKpis({ active: kActive, win: kWin, test: kTest, fresh: kFresh });
+    renderGrid(append);
+  } catch (e) {
+    if (e.name !== "AbortError" && my === state.reqId) showError(e);
+  } finally { $("#more").disabled = false; }
+}
+
+async function loadFormulas() {
+  const el = $("#formulas");
+  el.innerHTML = `<div class="skel" style="height:240px;border-radius:10px"></div>`;
+  try {
+    let rows;
+    if (state.selBrands.size) {
+      // brand filter: aggregate in the page from decoded creatives of those brands
+      const p = buildFilters({ formulas: true });
+      p.set("select", "creative_key,page_id,brand_name,ai_angle,ai_hook_type,ai_concept,is_winning,is_active,win_score,days_running");
+      p.set("ai_angle", "not.is.null"); p.set("limit", "5000");
+      const { data } = await api("creatives", p);
+      const m = new Map();
+      for (const c of data) {
+        const k = [c.ai_angle, c.ai_hook_type, c.ai_concept].join("|");
+        const f = m.get(k) || { ai_angle: c.ai_angle, ai_hook_type: c.ai_hook_type, ai_concept: c.ai_concept, creatives: 0, winning: 0, active: 0, brands: new Set(), brand_names: new Set(), score: 0, max_days: 0 };
+        f.creatives++; f.winning += c.is_winning ? 1 : 0; f.active += c.is_active ? 1 : 0; f.brands.add(c.page_id); f.brand_names.add(c.brand_name);
+        f.score += c.win_score || 0; f.max_days = Math.max(f.max_days, c.days_running || 0); m.set(k, f);
+      }
+      rows = [...m.values()].map(f => ({ ...f, brands: f.brands.size, brand_names: [...f.brand_names], avg_score: Math.round(f.score / f.creatives) }))
+        .sort((a, b) => b.brands - a.brands || b.winning - a.winning || b.avg_score - a.avg_score);
+    } else {
+      const p = new URLSearchParams({ select: "*", limit: "200" });
+      ({ data: rows } = await api("formulas", p));
+    }
+    if (!rows.length) {
+      el.innerHTML = `<div class="state"><h2>Chưa có dữ liệu AI decode</h2>Bảng này tự đầy sau khi chạy <code>decode_ads.py</code> (bước AI trong workflow hằng tuần). Mỗi creative được phân tích 1 lần, chi phí khoảng 0,03 USD cho 100 creative với Haiku.</div>`;
+      return;
+    }
+    const maxWin = Math.max(1, ...rows.map(r => r.winning));
+    el.innerHTML = `<table class="ftable"><thead><tr>
+      <th>Công thức</th><th class="n">Brand</th><th class="n">Creative</th><th class="n">Đang thắng</th><th class="n">Đang chạy</th><th class="n">Điểm TB</th><th>Brand dùng</th></tr></thead>
+      <tbody>${rows.map((r, i) => `<tr data-i="${i}" tabindex="0">
+        <td><div class="f">${esc(lab("angle", r.ai_angle))}</div><div class="sub">${esc(lab("hook_type", r.ai_hook_type))} · ${esc(lab("concept", r.ai_concept))}</div></td>
+        <td class="n">${nf(r.brands)}</td><td class="n">${nf(r.creatives)}</td>
+        <td class="n">${nf(r.winning)}<span class="bar" style="width:${Math.round(r.winning / maxWin * 48)}px"></span></td>
+        <td class="n">${nf(r.active)}</td><td class="n">${nf(r.avg_score)}</td>
+        <td class="sub">${esc((r.brand_names || []).filter(Boolean).join(", "))}</td></tr>`).join("")}</tbody></table>`;
+    const pick = tr => { const r = rows[+tr.dataset.i]; applyFormula(r.ai_angle, r.ai_hook_type, r.ai_concept); };
+    el.querySelectorAll("tbody tr").forEach(tr => { tr.onclick = () => pick(tr); tr.onkeydown = e => { if (e.key === "Enter") pick(tr); }; });
+  } catch (e) { el.innerHTML = errorHtml(e); }
+}
+
+function applyFormula(angle, hook, concept) {
+  state.angle = angle || ""; state.hook = hook || ""; state.concept = concept || "";
+  $("#angle").value = state.angle; $("#hook").value = state.hook;
+  $("#formulaChipText").textContent = `Công thức: ${lab("angle", angle)} · ${lab("hook_type", hook)} · ${lab("concept", concept)}`;
+  $("#formulaChip").hidden = false;
+  state.status = ""; $("#status").value = "";
+  setTab("grid");
+}
+
+function setTab(t) {
+  state.tab = t;
+  $("#tabGrid").setAttribute("aria-selected", t === "grid"); $("#tabFormulas").setAttribute("aria-selected", t === "formulas");
+  $("#viewGrid").hidden = t !== "grid"; $("#viewFormulas").hidden = t !== "formulas";
+  load();
+}
+
+async function loadBrands() {
+  try {
+    const p = new URLSearchParams({ select: "name,page_id,active_ads,new_ads_7d,testing_ads,winning_ads,total_ads_archived", order: "active_ads.desc" });
+    const { data } = await api("brand_weekly", p);
+    state.brands = data; renderBrands();
+    const lp = new URLSearchParams({ select: "last_seen", order: "last_seen.desc", limit: "1" });
+    const { data: last } = await api("ads", lp);
+    if (last[0]) $("#syncInfo").textContent = `Quét gần nhất: ${new Date(last[0].last_seen).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} · ${state.brands.length} brand · US`;
+  } catch {}
+}
+
+function openSettings() {
+  $("#sUrl").value = cfg.url; $("#sKey").value = cfg.key; $("#sErr").hidden = true;
+  $("#settings").hidden = false; $("#sKey").focus();
+}
+$("#openSettings").onclick = openSettings;
+$("#closeSettings").onclick = () => { $("#settings").hidden = true; };
+$("#settingsForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const url = $("#sUrl").value.trim().replace(/\/+$/, "");
+  const key = $("#sKey").value.trim();
+  const err = $("#sErr");
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) { err.textContent = "Project URL phải có dạng https://xxxx.supabase.co"; err.hidden = false; return; }
+  if (key.startsWith("sb_secret_")) { err.textContent = "Đây là Secret key. Không dán Secret key vào trình duyệt; hãy dùng Publishable key (sb_publishable_...)."; err.hidden = false; return; }
+  cfg.url = url; cfg.key = key; store.set("adlib_url", url); store.set("adlib_key", key);
+  $("#settings").hidden = true; loadBrands(); load();
+});
+
+let t = null;
+$("#q").addEventListener("input", e => { clearTimeout(t); t = setTimeout(() => { state.q = e.target.value; load(); }, 350); });
+$("#media").onchange = e => { state.media = e.target.value; load(); };
+$("#status").onchange = e => { state.status = e.target.value; load(); };
+$("#sort").onchange = e => { state.sort = e.target.value; load(); };
+$("#angle").onchange = e => { state.angle = e.target.value; state.concept = ""; $("#formulaChip").hidden = true; load(); };
+$("#hook").onchange = e => { state.hook = e.target.value; state.concept = ""; $("#formulaChip").hidden = true; load(); };
+$("#clearFormula").onclick = () => { state.angle = state.hook = state.concept = ""; $("#angle").value = ""; $("#hook").value = ""; $("#formulaChip").hidden = true; load(); };
+for (const [id, key] of [["#fWin", "win"], ["#fTest", "test"], ["#fNew", "fresh"]]) {
+  $(id).onclick = () => { state[key] = !state[key]; $(id).setAttribute("aria-pressed", state[key]); load(); };
+}
+$("#brands").addEventListener("click", e => {
+  const b = e.target.closest(".bchip"); if (!b) return;
+  const id = b.dataset.id; state.selBrands.has(id) ? state.selBrands.delete(id) : state.selBrands.add(id);
+  renderBrands(); load();
+});
+$("#grid").addEventListener("click", e => { const c = e.target.closest(".card[data-i]"); if (c) openSheet(state.rows[+c.dataset.i]); });
+$("#grid").addEventListener("keydown", e => { if (e.key === "Enter") { const c = e.target.closest(".card[data-i]"); if (c) openSheet(state.rows[+c.dataset.i]); } });
+$("#more").onclick = () => load(true);
+$("#tabGrid").onclick = () => setTab("grid");
+$("#tabFormulas").onclick = () => setTab("formulas");
+
+if (cfg.key) { loadBrands(); load(); } else { openSettings(); $("#grid").innerHTML = `<div class="state"><h2>Kết nối Supabase để xem ad</h2>Bấm “⚙ Kết nối”, dán Publishable key một lần là xong.</div>`; }
+</script>
+</body>
+</html>

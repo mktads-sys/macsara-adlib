@@ -1,0 +1,23 @@
+name: Keep Supabase awake
+
+# Supabase Free pauses a project after 7 days without activity.
+# The weekly sync runs every 7 days, which is too close; this mid-week ping removes the risk.
+on:
+  schedule:
+    - cron: "0 3 * * 4"     # Thursday 10:00 Vietnam time
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code"
+          test "$code" = "200"

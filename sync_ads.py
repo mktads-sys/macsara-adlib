@@ -20,6 +20,8 @@ Env vars (GitHub Actions secrets or a local .env file):
   DOWNLOAD_VIDEOS        optional  "true" (default) / "false"
   MAX_VIDEO_MB           optional  default 45 (Supabase Free caps files at 50MB)
   MEDIA_WORKERS          optional  parallel downloads, default 8
+  VIDEO_POLICY           optional  "strong" (default): video only for creatives running >= 14 days
+                                   or with >= 3 variants; "all"; "none" (thumbnails only)
   ONLY_PAGE_IDS          optional  comma list to test with 1-2 brands
 """
 
@@ -67,6 +69,9 @@ MAX_ADS_PER_BRAND = int(env("MAX_ADS_PER_BRAND", "300"))
 DOWNLOAD_VIDEOS = env("DOWNLOAD_VIDEOS", "true").lower() == "true"
 MAX_VIDEO_MB = int(env("MAX_VIDEO_MB", "45"))  # Supabase Free: 50MB/file
 MEDIA_WORKERS = int(env("MEDIA_WORKERS", "8"))
+VIDEO_POLICY = env("VIDEO_POLICY", "strong").lower()   # strong | all | none
+VIDEO_MIN_DAYS = int(env("VIDEO_MIN_DAYS", "14"))
+VIDEO_MIN_VARIANTS = int(env("VIDEO_MIN_VARIANTS", "3"))
 ONLY_PAGE_IDS = [p.strip() for p in env("ONLY_PAGE_IDS", "").split(",") if p.strip()]
 BUCKET = "ad-media"
 TODAY = dt.date.today()
@@ -302,15 +307,41 @@ def normalize(item: dict) -> dict | None:
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4"}
 
 
-def download_media(ad: dict) -> tuple[list[str], str | None]:
+def creative_key(ad: dict) -> str:
+    return ad.get("collation_id") or ad["ad_archive_id"]
+
+
+def has_mp4(paths) -> bool:
+    return any(str(p).lower().endswith(".mp4") for p in (paths or []))
+
+
+def days_running(ad: dict) -> int:
+    try:
+        start = dt.date.fromisoformat(ad["start_date"])
+    except Exception:
+        return 0
+    end = dt.date.fromisoformat(ad["end_date"]) if ad.get("end_date") else TODAY
+    return max(0, (end - start).days)
+
+
+def wants_video(ad: dict) -> bool:
+    """Videos are ~95% of storage. Keep them only for creatives worth studying."""
+    if not ad["media_urls"]["videos"] or VIDEO_POLICY == "none":
+        return False
+    if VIDEO_POLICY == "all":
+        return True
+    return days_running(ad) >= VIDEO_MIN_DAYS or (ad.get("collation_count") or 1) >= VIDEO_MIN_VARIANTS
+
+
+def download_media(ad: dict, images: bool = True, video: bool = False) -> tuple[list[str], str | None]:
     saved, thumb = [], None
     base = f"{ad['page_id']}/{ad['ad_archive_id']}"
-    jobs = [("img", u) for u in ad["media_urls"]["images"][:6]]
-    for i, v in enumerate(ad["media_urls"]["videos"][:2]):
-        if v.get("thumb"):
-            jobs.append(("thumb", v["thumb"]))
-        if DOWNLOAD_VIDEOS:
-            jobs.append(("video", v["url"]))
+    jobs = []
+    if images:
+        jobs += [("img", u) for u in ad["media_urls"]["images"][:6]]
+        jobs += [("thumb", v["thumb"]) for v in ad["media_urls"]["videos"][:2] if v.get("thumb")]
+    if video:
+        jobs += [("video", v["url"]) for v in ad["media_urls"]["videos"][:1]]
 
     for n, (kind, url) in enumerate(jobs):
         try:
@@ -326,7 +357,7 @@ def download_media(ad: dict) -> tuple[list[str], str | None]:
                 log(f"    skip video {ad['ad_archive_id']} ({len(content) // 1_048_576} MB)")
                 continue
             ext = EXT.get(ct, "mp4" if kind == "video" else "jpg")
-            path = f"{base}/{n}_{kind}.{ext}"
+            path = f"{base}/{kind[0]}{n}_{kind}.{ext}"
             sb_upload(path, content, ct or "application/octet-stream")
             saved.append(path)
             if thumb is None and kind in ("img", "thumb"):
@@ -334,6 +365,38 @@ def download_media(ad: dict) -> tuple[list[str], str | None]:
         except Exception as e:
             log(f"    media fail {ad['ad_archive_id']} ({kind}): {short(str(e))}")
     return saved, thumb
+
+
+def plan_media(ads: list[dict], existing: dict) -> list[dict]:
+    """
+    One storage copy per creative (Meta collation), not per ad.
+    Returns jobs: {"key", "ads": [...], "have": paths, "thumb", "images": bool, "video": bool}
+    """
+    group_have: dict[str, dict] = {}
+    for aid, r in existing.items():
+        if r.get("stored_media"):
+            k = r.get("collation_id") or aid
+            g = group_have.get(k)
+            if not g or (has_mp4(r["stored_media"]) and not has_mp4(g["paths"])):
+                group_have[k] = {"paths": r["stored_media"], "thumb": r.get("thumbnail_path")}
+
+    by_key: dict[str, list[dict]] = {}
+    for a in ads:
+        by_key.setdefault(creative_key(a), []).append(a)
+
+    jobs = []
+    for k, group in by_key.items():
+        have = group_have.get(k, {"paths": [], "thumb": None})
+        source = max(group, key=lambda a: (len(a["media_urls"]["videos"]), len(a["media_urls"]["images"])))
+        need_images = not have["paths"]
+        need_video = wants_video(source) and not has_mp4(have["paths"])
+        missing_ads = [a for a in group
+                       if (existing.get(a["ad_archive_id"]) or {}).get("stored_media") != have["paths"] or need_images or need_video]
+        if not (need_images or need_video or missing_ads):
+            continue
+        jobs.append({"key": k, "source": source, "ads": missing_ads or group, "have": have["paths"],
+                     "thumb": have["thumb"], "images": need_images, "video": need_video})
+    return jobs
 
 
 # ---------------------------------------------------------------- main
@@ -351,7 +414,7 @@ def main() -> None:
 
         page_ids = {b["page_id"] for b in brands}
         existing = {r["ad_archive_id"]: r for r in sb_get(
-            "ads", {"select": "ad_archive_id,stored_media,is_active,page_id",
+            "ads", {"select": "ad_archive_id,collation_id,stored_media,thumbnail_path,is_active,page_id",
                     "page_id": f"in.({','.join(page_ids)})"})}
 
         # Scrape in batches of 10 pages per Apify run
@@ -386,29 +449,44 @@ def main() -> None:
         stats["ads_new"] = sum(1 for a in ads if a["ad_archive_id"] not in existing)
         log(f"Upserted {len(ads)} ads ({stats['ads_new']} new)")
 
-        # 2) Media only for ads that have nothing stored yet (also retries past failures)
-        todo = [a for a in ads if not (existing.get(a["ad_archive_id"]) or {}).get("stored_media")]
-        log(f"Downloading media for {len(todo)} ads ({MEDIA_WORKERS} in parallel)...")
+        # 2) Media: one copy per creative; videos only for strong creatives
+        jobs = plan_media(ads, existing)
+        stats["media_reused"] = 0
+        log(f"Media jobs: {len(jobs)} creatives "
+            f"({sum(j['images'] for j in jobs)} need images, {sum(j['video'] for j in jobs)} need video, "
+            f"policy={VIDEO_POLICY}, {MEDIA_WORKERS} in parallel)")
 
-        def handle(a: dict) -> int:
-            stored, thumb = download_media(a)
-            if stored:
-                vals = {"stored_media": stored}
-                if thumb:
-                    vals["thumbnail_path"] = thumb
-                sb_patch("ads", {"ad_archive_id": f"eq.{a['ad_archive_id']}"}, vals)
-            return len(stored)
+        def handle(job: dict) -> tuple[int, int]:
+            paths, thumb = list(job["have"]), job["thumb"]
+            new_files = 0
+            if job["images"] or job["video"]:
+                got, t = download_media(job["source"], images=job["images"], video=job["video"])
+                paths += got
+                thumb = thumb or t
+                new_files = len(got)
+            if not paths:
+                return 0, 0
+            vals = {"stored_media": paths}
+            if thumb:
+                vals["thumbnail_path"] = thumb
+            ids = [a["ad_archive_id"] for a in job["ads"]]
+            for i in range(0, len(ids), 50):
+                sb_patch("ads", {"ad_archive_id": f"in.({','.join(ids[i:i + 50])})"}, vals)
+            return new_files, max(0, len(ids) - (1 if new_files else 0))
 
         done = 0
         with ThreadPoolExecutor(max_workers=MEDIA_WORKERS) as pool:
-            for fut in as_completed([pool.submit(handle, a) for a in todo]):
+            for fut in as_completed([pool.submit(handle, j) for j in jobs]):
                 try:
-                    stats["media_saved"] += fut.result()
+                    saved, reused = fut.result()
+                    stats["media_saved"] += saved
+                    stats["media_reused"] += reused
                 except Exception as e:
                     log(f"    media save fail: {short(str(e))}")
                 done += 1
-                if done % 25 == 0 or done == len(todo):
-                    log(f"  media {done}/{len(todo)} ads, {stats['media_saved']} files saved")
+                if done % 25 == 0 or done == len(jobs):
+                    log(f"  media {done}/{len(jobs)} creatives, {stats['media_saved']} files saved, "
+                        f"{stats['media_reused']} ads reused a stored copy")
 
         # Ads that disappeared -> stopped (only for pages scraped successfully)
         stopped = [aid for aid, r in existing.items()
@@ -424,10 +502,12 @@ def main() -> None:
              "is_active": a["is_active"], "collation_count": a["collation_count"]}
             for a in ads], "ad_archive_id,scan_date")
 
+        stats.pop("media_reused", None)   # not a scan_runs column
         sb_patch("scan_runs", {"id": f"eq.{run_row['id']}"},
                  {**stats, "status": "ok", "finished_at": dt.datetime.now(dt.timezone.utc).isoformat()})
         log(f"DONE {stats}")
     except Exception as e:
+        stats.pop("media_reused", None)
         sb_patch("scan_runs", {"id": f"eq.{run_row['id']}"},
                  {**stats, "status": "error", "error": str(e)[:1000],
                   "finished_at": dt.datetime.now(dt.timezone.utc).isoformat()})

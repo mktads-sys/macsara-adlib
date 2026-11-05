@@ -1,0 +1,50 @@
+name: AI decode (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "active = running creatives, priority = winning/testing/new, all = include stopped"
+        default: "active"
+        type: choice
+        options: [active, priority, all]
+      limit:
+        description: "Max creatives this run"
+        default: "400"
+      model:
+        description: "haiku = cheap default; sonnet = deeper, ~20x cost"
+        default: "claude-haiku-5-5"
+        type: choice
+        options: [claude-haiku-5-5, claude-sonnet-5-5]
+      mode:
+        description: "batch = 50% cheaper, up to ~1h; sync = instant, full price"
+        default: "batch"
+        type: choice
+        options: [batch, sync]
+
+concurrency:
+  group: adlib-sync
+  cancel-in-progress: false
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Decode
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DECODE_SCOPE: ${{ github.event.inputs.scope }}
+          DECODE_LIMIT: ${{ github.event.inputs.limit }}
+          DECODE_MODEL: ${{ github.event.inputs.model }}
+          DECODE_MODE: ${{ github.event.inputs.mode }}
+          DECODE_MAX_WAIT_MIN: "60"
+        run: python decode_ads.py

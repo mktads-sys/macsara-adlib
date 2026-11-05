@@ -1,0 +1,39 @@
+name: Discover competitors (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      keywords:
+        description: "Keywords, separated by commas"
+        default: "clip in hair extensions, tape in hair extensions, human hair extensions, halo hair extension, seamless clip ins"
+      max:
+        description: "Max ads per keyword (Apify cost ~ $0.75 per 1,000 ads)"
+        default: "150"
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Discover (Apify engine; GitHub IPs are blocked by Facebook for the local engine)
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          KEYWORDS: ${{ github.event.inputs.keywords }}
+        run: |
+          args=()
+          IFS=',' read -ra KW <<< "$KEYWORDS"
+          for k in "${KW[@]}"; do k="$(echo "$k" | xargs)"; [ -n "$k" ] && args+=(--q "$k"); done
+          python discover.py --engine apify --max "${{ github.event.inputs.max }}" "${args[@]}" | tee output-summary.txt
+          cat output-summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discover-results
+          path: output/
