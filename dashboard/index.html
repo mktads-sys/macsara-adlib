@@ -266,7 +266,8 @@ const state = { brands: [], selBrands: new Set(), q: "", media: "", status: "act
   win: false, test: false, fresh: false, sort: "win_score.desc,days_running.desc", offset: 0, total: 0, rows: [], reqId: 0, tab: "grid" };
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const mediaUrl = p => p ? `${cfg.url}/storage/v1/object/public/${BUCKET}/${p.split("/").map(encodeURIComponent).join("/")}` : "";
+// DB stores a full URL for Cloudflare R2 files, or a bare path for Supabase Storage files
+const mediaUrl = p => !p ? "" : /^https?:\/\//.test(p) ? p : `${cfg.url}/storage/v1/object/public/${BUCKET}/${p.split("/").map(encodeURIComponent).join("/")}`;
 const fmtDate = d => d ? new Date(d + (d.length === 10 ? "T00:00:00" : "")).toLocaleDateString("vi-VN", {day:"2-digit", month:"2-digit", year:"numeric"}) : "–";
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const nf = n => (n ?? 0).toLocaleString("vi-VN");

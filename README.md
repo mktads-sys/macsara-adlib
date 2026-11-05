@@ -4,7 +4,7 @@ Kho lưu quảng cáo Meta của đối thủ US (hair extensions). Mỗi tuần
 
 ```
 GitHub Actions (thứ Hai 01:00 VN)
-  ├─ sync_ads.py     Apify (Ad Library, US) → Supabase: bảng ads + ảnh/video (1 bản/creative)
+  ├─ sync_ads.py     Apify (Ad Library, US) → Supabase (dữ liệu) + Cloudflare R2 (ảnh/video, 1 bản/creative)
   └─ decode_ads.py   Claude Haiku 5.5 (Batch API) → ads.ai
 Supabase views: creatives · brand_weekly · formulas
   ├─ dashboard/index.html         xem creative, lọc, công thức thắng
@@ -19,6 +19,7 @@ Thứ Năm: keepalive (Supabase Free tự tạm dừng sau 7 ngày không hoạt
 | `decode_ads.py` | AI decode mỗi creative 1 lần |
 | `discover.py` | Tìm page đối thủ mới theo từ khóa, xuất CSV + SQL |
 | `cleanup_media.py` | Dọn storage: bỏ bản trùng và video của creative yếu (chạy 1 lần khi lên v2) |
+| `migrate_media_to_r2.py` | Chuyển ảnh/video cũ từ Supabase Storage sang Cloudflare R2 (chạy 1 lần) |
 | `tools/adlib_query.py` | Truy vấn kho (chỉ đọc), dùng cho Claude skill |
 | `.claude/skills/macsara-adlib/SKILL.md` | Skill để Claude Code tự phân tích đối thủ |
 | `supabase/schema.sql` → `dashboard_access.sql` → `schema_v2.sql` | Chạy theo thứ tự |
@@ -66,6 +67,36 @@ Thứ Năm: keepalive (Supabase Free tự tạm dừng sau 7 ngày không hoạt
    python sync_ads.py
    ```
 5. **GitHub**: repo private, upload code (trừ `.env`, `.venv`), thêm secrets `APIFY_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ANTHROPIC_API_KEY`. Lần đầu: **Actions → Weekly ad sync → Run workflow** với `mode = all` để kéo lịch sử ad đã tắt.
+
+## Lưu media trên Cloudflare R2
+
+Supabase Free chỉ có 1 GB storage. R2 cho **10 GB miễn phí và không tính phí băng thông**, nên ảnh/video để ở R2, Supabase chỉ giữ dữ liệu. Chưa cấu hình R2 thì script tự dùng Supabase Storage như cũ. Dashboard đọc được cả hai.
+
+### Tạo R2 (một lần, khoảng 10 phút)
+1. https://dash.cloudflare.com → đăng ký / đăng nhập → menu trái **R2 Object Storage** → **Get started / Purchase R2** (gói free; Cloudflare có thể yêu cầu thêm thẻ hoặc PayPal).
+2. **Create bucket** → tên `macsara-adlib-media`, Location **Automatic** → **Create bucket**.
+3. Trong bucket → tab **Settings** → mục **Public Development URL** (r2.dev) → **Enable** → gõ `allow` → copy URL dạng `https://pub-xxxx.r2.dev` → đây là `R2_PUBLIC_URL`.
+4. Quay về trang **R2 Object Storage** → **Account Details** bên phải: copy **Account ID** → `R2_ACCOUNT_ID`.
+5. Cũng ở trang đó → **Manage** (API Tokens) → **Create Account API token** (hoặc User API token):
+   - Permissions: **Object Read & Write**
+   - Specify bucket(s): **Apply to specific buckets only** → chọn `macsara-adlib-media`
+   - **Create API Token** → copy **Access Key ID** và **Secret Access Key** (chỉ hiện 1 lần) → `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
+6. Điền 5 biến `R2_*` vào `.env` trên máy (`R2_BUCKET=macsara-adlib-media`), và thêm 5 secret cùng tên trên GitHub (**Settings → Secrets and variables → Actions**).
+
+### Chuyển file cũ sang R2
+```
+.venv\Scripts\activate
+pip install -r requirements.txt
+python migrate_media_to_r2.py                    # xem trước
+python migrate_media_to_r2.py --apply            # copy sang R2 + trỏ DB sang link R2
+```
+Mở dashboard, F5, bấm vài creative xem ảnh/video có hiện không. Ổn rồi thì xoá bản cũ trên Supabase:
+```
+python migrate_media_to_r2.py --delete-supabase
+```
+Script chỉ xoá file đã có bản trên R2 và không còn được DB dùng. Chạy lại nhiều lần không sao.
+
+Ghi chú: link `r2.dev` hợp cho tool nội bộ. Nếu sau này chia sẻ dashboard rộng, gắn custom domain cho bucket (Settings → Custom Domains).
 
 ## Tìm đối thủ mới — `discover.py`
 
@@ -118,7 +149,7 @@ python tools/adlib_query.py formulas
 
 ## Chi phí và tối ưu
 
-Giá tham khảo tháng 11/2026: Apify actor `curious_coder` niêm yết $0.75/1.000 ad (trang FAQ ghi trung bình ~$0.2); Apify Free có $5 credit/tháng. Claude Haiku 5.5: $0.10/$0.50 mỗi triệu token vào/ra, Batch API giảm 50%. Supabase Free: 500 MB database, **1 GB storage**, 5 GB egress, tự tạm dừng sau 7 ngày không hoạt động. GitHub Actions: 2.000 phút/tháng cho repo private.
+Giá tham khảo tháng 11/2026: Apify actor `curious_coder` niêm yết $0.75/1.000 ad (trang FAQ ghi trung bình ~$0.2); Apify Free có $5 credit/tháng. Claude Haiku 5.5: $0.10/$0.50 mỗi triệu token vào/ra, Batch API giảm 50%. Supabase Free: 500 MB database, 1 GB storage, 5 GB egress, tự tạm dừng sau 7 ngày không hoạt động. Cloudflare R2 free: 10 GB storage, không tính egress. GitHub Actions: 2.000 phút/tháng cho repo private.
 
 ### Ước tính mỗi tháng
 
@@ -127,7 +158,8 @@ Giá tham khảo tháng 11/2026: Apify actor `curious_coder` niêm yết $0.75/1
 | Apify sync hằng tuần (`active`) | ~350 ad/lần → ~$1.1 | ~1.500 ad/lần → ~$4.5 | Nằm trong $5 credit Free |
 | Apify `mode=all` (1 lần) | ~$1–3 | ~$5–10 | Chỉ chạy 1 lần để lấy lịch sử |
 | Claude decode | ~$0.05 | ~$0.15 | ~$0.0003/creative (Haiku, batch). Chỉ creative mới mỗi tuần |
-| Supabase | $0 | $0 nếu storage < 1 GB | Xem phần storage |
+| Supabase (chỉ dữ liệu) | $0 | $0 | DB còn xa mức 500 MB |
+| Cloudflare R2 (media) | $0 | $0 nếu < 10 GB | Vượt: ~$0.015/GB/tháng |
 | GitHub Actions | ~30–200 phút | ~60–250 phút | Trong hạn mức free |
 | **Tổng** | **~$1–2** | **~$5** | |
 
@@ -145,10 +177,10 @@ Giá tham khảo tháng 11/2026: Apify actor `curious_coder` niêm yết $0.75/1
 | Muốn | Làm |
 |---|---|
 | Giảm tiền Apify | Tắt brand ít giá trị: `update brands set active=false where name='...'`; giảm `MAX_ADS_PER_BRAND` (300 → 150) |
-| Giảm storage | `VIDEO_POLICY=none` (chỉ thumbnail); chạy lại `cleanup_media.py --apply` |
+| Giảm storage | `VIDEO_POLICY=none` (chỉ thumbnail); chạy lại `cleanup_media.py --apply` (chạy được cả với R2) |
 | Decode sâu hơn cho vài ad | Actions → AI decode → model `claude-sonnet-5-5`, scope `priority`, limit 50 (~$0.30) |
 | Kho > 50.000 ad | Đổi view `creatives` thành materialized view, refresh cuối `sync_ads.py` |
-| Storage > 1 GB | Supabase Pro ($25/tháng, 100 GB), hoặc chuyển video sang Cloudflare R2 (10 GB free, không tính egress) |
+| R2 > 10 GB | `VIDEO_POLICY=none` cho brand phụ, hoặc trả ~$0.015/GB/tháng phần vượt |
 
 ## Lỗi thường gặp
 
@@ -160,7 +192,9 @@ Giá tham khảo tháng 11/2026: Apify actor `curious_coder` niêm yết $0.75/1
 | Apify run `FAILED` | Apify Console → Runs → xem log; thường do Facebook rate-limit, chạy lại sau |
 | `discover.py` local ra 0 ad | Chạy `--headed` xem trang có hiện ad không; Facebook có thể đổi cấu trúc. Dùng `--engine apify` |
 | Decode báo `Batch create failed 401` | Sai `ANTHROPIC_API_KEY` hoặc chưa nạp credit |
-| Video bị skip | Lớn hơn 45 MB (Supabase Free giới hạn 50 MB/file) |
+| Video bị skip | Lớn hơn 45 MB khi lưu Supabase, 100 MB khi lưu R2 (`MAX_VIDEO_MB`) |
+| `migrate_media_to_r2.py` báo `R2 is not configured` | Thiếu 1 trong 5 biến `R2_*` trong `.env` |
+| Ảnh R2 không hiện trên dashboard | Chưa bật Public Development URL của bucket, hoặc `R2_PUBLIC_URL` sai |
 
 ## Ghi chú
 

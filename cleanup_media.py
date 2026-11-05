@@ -11,17 +11,15 @@ creative, and kept every video. This script:
 Dry run by default (prints what it would do). Add --apply to delete.
   python cleanup_media.py
   python cleanup_media.py --apply
-Check storage before/after in Supabase SQL Editor:
+Works for files on Supabase Storage and on Cloudflare R2.
+Check Supabase storage before/after in SQL Editor:
   select count(*), round(sum((metadata->>'size')::bigint)/1e6) as mb from storage.objects where bucket_id = 'ad-media';
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 from collections import defaultdict
-
-import requests
 
 import sync_ads as core
 
@@ -37,12 +35,7 @@ def strong(group: list[dict]) -> bool:
 
 
 def delete_paths(paths: list[str]) -> None:
-    for i in range(0, len(paths), 500):
-        r = requests.delete(f"{core.SUPABASE_URL}/storage/v1/object/{core.BUCKET}",
-                            headers={**core.AUTH_HEADERS, "Content-Type": "application/json"},
-                            data=json.dumps({"prefixes": paths[i:i + 500]}), timeout=120)
-        if r.status_code >= 300:
-            raise RuntimeError(f"Delete failed {r.status_code}: {core.short(r.text)}")
+    core.store_delete(paths)          # handles R2 URLs and Supabase paths
 
 
 def main() -> None:

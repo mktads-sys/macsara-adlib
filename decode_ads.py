@@ -34,7 +34,6 @@ import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote
 
 import requests
 
@@ -130,8 +129,8 @@ Rules:
 - Output only the JSON object defined by the schema."""
 
 
-def public_url(path: str) -> str:
-    return f"{core.SUPABASE_URL}/storage/v1/object/public/{core.BUCKET}/{quote(path)}"
+def public_url(ref: str) -> str:
+    return core.public_url(ref)       # R2 URL or Supabase Storage path
 
 
 def build_params(c: dict, with_image: bool) -> dict:

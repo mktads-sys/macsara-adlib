@@ -18,11 +18,17 @@ Env vars (GitHub Actions secrets or a local .env file):
   MODE                   optional  "active" (weekly, default) or "all" (first run: also pulls stopped ads)
   MAX_ADS_PER_BRAND      optional  default 300
   DOWNLOAD_VIDEOS        optional  "true" (default) / "false"
-  MAX_VIDEO_MB           optional  default 45 (Supabase Free caps files at 50MB)
+  MAX_VIDEO_MB           optional  default 45 on Supabase (Free caps files at 50MB), 100 on R2
   MEDIA_WORKERS          optional  parallel downloads, default 8
   VIDEO_POLICY           optional  "strong" (default): video only for creatives running >= 14 days
                                    or with >= 3 variants; "all"; "none" (thumbnails only)
   ONLY_PAGE_IDS          optional  comma list to test with 1-2 brands
+
+Media storage (Cloudflare R2: 10 GB free, no egress fees). When all R2_* vars are set,
+new media goes to R2 and the DB stores the full public URL; otherwise Supabase Storage.
+  R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
+  R2_PUBLIC_URL          e.g. https://pub-xxxx.r2.dev
+  STORAGE                optional  "r2" | "supabase" to force a backend
 """
 
 from __future__ import annotations
@@ -67,7 +73,6 @@ COUNTRY = env("COUNTRY", "US")
 MODE = env("MODE", "active").lower()
 MAX_ADS_PER_BRAND = int(env("MAX_ADS_PER_BRAND", "300"))
 DOWNLOAD_VIDEOS = env("DOWNLOAD_VIDEOS", "true").lower() == "true"
-MAX_VIDEO_MB = int(env("MAX_VIDEO_MB", "45"))  # Supabase Free: 50MB/file
 MEDIA_WORKERS = int(env("MEDIA_WORKERS", "8"))
 VIDEO_POLICY = env("VIDEO_POLICY", "strong").lower()   # strong | all | none
 VIDEO_MIN_DAYS = int(env("VIDEO_MIN_DAYS", "14"))
@@ -75,6 +80,18 @@ VIDEO_MIN_VARIANTS = int(env("VIDEO_MIN_VARIANTS", "3"))
 ONLY_PAGE_IDS = [p.strip() for p in env("ONLY_PAGE_IDS", "").split(",") if p.strip()]
 BUCKET = "ad-media"
 TODAY = dt.date.today()
+
+R2_ACCOUNT_ID = env("R2_ACCOUNT_ID")
+R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID")
+R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY")
+R2_BUCKET = env("R2_BUCKET")
+R2_PUBLIC_URL = env("R2_PUBLIC_URL").rstrip("/")
+_r2_ready = all([R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL])
+STORAGE = env("STORAGE", "r2" if _r2_ready else "supabase").lower()
+if STORAGE == "r2" and not _r2_ready:
+    sys.exit("[ERROR] STORAGE=r2 but some R2_* variables are missing")
+# Supabase Free caps uploads at 50 MB; R2 has no such limit for our sizes
+MAX_VIDEO_MB = int(env("MAX_VIDEO_MB", "45" if STORAGE == "supabase" else "100"))
 
 # New Supabase keys (sb_secret_...) are not JWTs -> send only `apikey`.
 # Legacy service_role keys (eyJ...) also need the Authorization header.
@@ -157,6 +174,62 @@ def short(text: str, n: int = 120) -> str:
     if t.lower().startswith(("<!doctype", "<html")):
         return "(server HTML error page)"
     return t.replace("\n", " ")[:n]
+
+
+# ---------------------------------------------------------------- media storage (R2 or Supabase)
+_r2_client = None
+
+
+def r2():
+    global _r2_client
+    if _r2_client is None:
+        import boto3
+        from botocore.config import Config
+        _r2_client = boto3.client(
+            "s3",
+            endpoint_url=f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+            aws_access_key_id=R2_ACCESS_KEY_ID,
+            aws_secret_access_key=R2_SECRET_ACCESS_KEY,
+            region_name="auto",
+            config=Config(retries={"max_attempts": 4, "mode": "standard"},
+                          request_checksum_calculation="when_required",
+                          response_checksum_validation="when_required",
+                          max_pool_connections=32),
+        )
+    return _r2_client
+
+
+def store_upload(path: str, content: bytes, content_type: str) -> str:
+    """Saves a file; returns what the DB stores (full R2 URL, or Supabase path)."""
+    if STORAGE == "r2":
+        r2().put_object(Bucket=R2_BUCKET, Key=path, Body=content, ContentType=content_type,
+                        CacheControl="public, max-age=31536000, immutable")
+        return f"{R2_PUBLIC_URL}/{path}"
+    sb_upload(path, content, content_type)
+    return path
+
+
+def public_url(ref: str | None) -> str:
+    """DB value -> browser URL. Full URLs (R2) pass through; bare paths are Supabase Storage."""
+    if not ref:
+        return ""
+    if ref.startswith("http://") or ref.startswith("https://"):
+        return ref
+    return f"{SUPABASE_URL}/storage/v1/object/public/{BUCKET}/{quote(ref)}"
+
+
+def store_delete(refs: list[str]) -> None:
+    r2_keys = [r[len(R2_PUBLIC_URL) + 1:] for r in refs if R2_PUBLIC_URL and r.startswith(R2_PUBLIC_URL + "/")]
+    sb_paths = [r for r in refs if not r.startswith(("http://", "https://"))]
+    for i in range(0, len(r2_keys), 1000):
+        r2().delete_objects(Bucket=R2_BUCKET, Delete={"Objects": [{"Key": k} for k in r2_keys[i:i + 1000]],
+                                                      "Quiet": True})
+    for i in range(0, len(sb_paths), 500):
+        r = requests.delete(f"{SUPABASE_URL}/storage/v1/object/{BUCKET}",
+                            headers={**AUTH_HEADERS, "Content-Type": "application/json"},
+                            data=json.dumps({"prefixes": sb_paths[i:i + 500]}), timeout=120)
+        if r.status_code >= 300:
+            raise RuntimeError(f"Supabase delete failed {r.status_code}: {short(r.text)}")
 
 
 # ---------------------------------------------------------------- apify
@@ -358,10 +431,10 @@ def download_media(ad: dict, images: bool = True, video: bool = False) -> tuple[
                 continue
             ext = EXT.get(ct, "mp4" if kind == "video" else "jpg")
             path = f"{base}/{kind[0]}{n}_{kind}.{ext}"
-            sb_upload(path, content, ct or "application/octet-stream")
-            saved.append(path)
+            ref = store_upload(path, content, ct or "application/octet-stream")
+            saved.append(ref)
             if thumb is None and kind in ("img", "thumb"):
-                thumb = path
+                thumb = ref
         except Exception as e:
             log(f"    media fail {ad['ad_archive_id']} ({kind}): {short(str(e))}")
     return saved, thumb
@@ -452,7 +525,7 @@ def main() -> None:
         # 2) Media: one copy per creative; videos only for strong creatives
         jobs = plan_media(ads, existing)
         stats["media_reused"] = 0
-        log(f"Media jobs: {len(jobs)} creatives "
+        log(f"Media jobs: {len(jobs)} creatives, storage={STORAGE} "
             f"({sum(j['images'] for j in jobs)} need images, {sum(j['video'] for j in jobs)} need video, "
             f"policy={VIDEO_POLICY}, {MEDIA_WORKERS} in parallel)")
 
